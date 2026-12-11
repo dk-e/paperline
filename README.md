@@ -30,14 +30,15 @@ paperline is a PDF viewer and annotation editor for Chrome. Your document gets t
 - **Add a finishing touch.** Create text boxes, highlight areas, draw, and adjust fonts, colours, and alignment.
 - **Keep your place.** PDF links open in a new editor tab, leaving the source page available. Signed-in Moodle PDF links keep their login context.
 - **Save your work.** Export a separate annotated PDF. Reopen it in paperline to keep editing your annotations.
-- **Pick up where you left off.** A local recovery draft remembers your latest document and edits. Before replacing unexported edits with another PDF, Paperline offers to save a copy. Deleting a draft can be undone until you leave the start screen.
+- **Pick up where you left off.** An optional local recovery draft remembers your latest document and edits for 7 days. Before replacing unexported edits with another PDF, paperline offers to save a copy. Deleting a draft can be undone until you leave the start screen.
+- **No tab pile-ups.** paperline tabs that Chrome restores after a restart close themselves, so you don't come back to a row of empty editors.
 - **Stay on your device.** Rendering, editing, and export happen locally. Online PDFs are requested from their original website.
 
 ## Install
 
-**Chrome 128 or later.** paperline is distributed through GitHub Releases; it is not currently published on the Chrome Web Store.
+**Chrome 128 or later.** paperline is distributed through GitHub Releases. A Chrome Web Store submission kit is ready in [`store/`](store/listing.md).
 
-1. Download **[paperline-1.4.0.zip](https://github.com/dk-e/paperline/releases/download/v1.4.0/paperline-1.4.0.zip)** from the [latest release](https://github.com/dk-e/paperline/releases/latest).
+1. Download **[paperline-1.5.0.zip](https://github.com/dk-e/paperline/releases/download/v1.5.0/paperline-1.5.0.zip)** from the [latest release](https://github.com/dk-e/paperline/releases/latest).
 2. Unzip it and keep the extracted folder somewhere permanent.
 3. Open `chrome://extensions` and turn on **Developer mode**.
 4. Click **Load unpacked** and select the extracted **`dist`** folder.
@@ -51,7 +52,7 @@ For downloaded and local PDFs, enable **Allow access to file URLs** on paperline
 
 Replace the existing installation's `dist` folder with the new one, then click **Reload** at `chrome://extensions` and reopen your PDF. Keep the same folder path to preserve the extension's identity and local draft.
 
-Check **… → Paperline settings** for **1.4.0**. Reloading an old extracted folder keeps running its old code; make sure you replace the folder Chrome actually loads. The extension name and browser tab title are simply **paperline**.
+Check **… → Paperline settings** for **1.5.0**. Reloading an old extracted folder keeps running its old code; make sure you replace the folder Chrome actually loads. The extension name and browser tab title are simply **paperline**.
 
 ## Use it
 
@@ -93,7 +94,7 @@ If automatic opening fails, check site access and use **… → Paperline settin
 
 Your PDFs and edits stay on your device. paperline has no account system, ads, analytics, or developer-operated document server. JavaScript, fonts, PDF decoders, and workers are bundled with the extension.
 
-Online documents are fetched from their original website; Chrome may include your existing site cookies to load protected PDFs. A single recovery draft is stored locally in IndexedDB. You can delete it on the start screen. Removing the extension removes its local data; exported files remain yours.
+Online documents are fetched from their original website; Chrome may include your existing site cookies to load protected PDFs. A single recovery draft is stored locally in IndexedDB and deleted after 7 days. Turn drafts off or erase everything under **Settings → Privacy**, or delete the draft on the start screen. Removing the extension removes its local data; exported files remain yours.
 
 Read the [privacy policy](PRIVACY.md) for storage, permissions, and network-request details.
 
@@ -116,8 +117,10 @@ npm run build
 
 Load `dist/` as an unpacked extension. The build also creates:
 
-- `release/paperline-1.4.0.zip` — manual installation, with a `dist/` folder.
-- `release/paperline-1.4.0-chrome-web-store.zip` — store package, with the manifest at the ZIP root.
+- `release/paperline-1.5.0.zip` — manual installation, with a `dist/` folder.
+- `release/paperline-1.5.0-chrome-web-store.zip` — store package, with the manifest at the ZIP root.
+
+`npm run store-assets` (after a build) regenerates the Chrome Web Store screenshots and promo tiles in `store/assets/`.
 
 `npm run dev` runs the editor UI locally. Chrome permissions and automatic PDF handling require the actual extension build. `npm run assets` regenerates the sample PDF, icons, and rotation fixture.
 

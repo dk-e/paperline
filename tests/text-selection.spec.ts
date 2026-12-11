@@ -95,7 +95,7 @@ test('selects visible sample text using page coordinates, including on a high-DP
     const tab = await display.newPage();
     await tab.goto(`chrome-extension://${worker.url().split('/')[2]}/index.html`);
     await expect(tab).toHaveTitle('paperline');
-    expect(await worker.evaluate(() => ({ name: chrome.runtime.getManifest().name, version: chrome.runtime.getManifest().version }))).toEqual({ name: 'paperline', version: '1.4.0' });
+    expect(await worker.evaluate(() => ({ name: chrome.runtime.getManifest().name, version: chrome.runtime.getManifest().version }))).toEqual({ name: 'paperline', version: '1.5.0' });
     await tab.getByRole('button', { name: /Try a sample PDF/ }).click();
     await expect(tab.locator('.busy-overlay')).toHaveCount(0);
     await tab.getByRole('combobox', { name: 'Zoom', exact: true }).selectOption('100');

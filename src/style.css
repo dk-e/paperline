@@ -145,6 +145,7 @@ button svg { flex: none; }
 .draft-status { display: flex; align-items: center; gap: 5px; padding-inline: 2px; color: var(--positive); white-space: nowrap; }
 .draft-status span { font-size: 11px; }
 .draft-error { color: var(--critical); }
+.draft-off { color: var(--muted); }
 
 .button {
   display: inline-flex;

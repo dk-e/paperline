@@ -9,6 +9,21 @@ globalThis.paperlineStore = {
       request.onerror = () => reject(request.error);
     });
   },
+  async clearExpired() {
+    const db = await this.open();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('documents', 'readwrite');
+        const cursor = tx.objectStore('documents').openCursor();
+        cursor.onsuccess = () => {
+          const entry = cursor.result;
+          if (entry) { if (entry.value.created < Date.now() - 10 * 60 * 1000) entry.delete(); entry.continue(); }
+        };
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  },
   async put(record) {
     const db = await this.open();
     try {

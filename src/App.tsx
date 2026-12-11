@@ -18,6 +18,9 @@ import { useDocumentSearch } from './search';
 import { readHandoff } from './handoff';
 
 const DRAFT_KEY = 'paperline:last-draft:v1';
+// Recovery drafts hold a full copy of the PDF, so they are not kept forever.
+const DRAFT_LIFETIME = 7 * 24 * 60 * 60 * 1000;
+const hasExtensionStorage = () => !!globalThis.chrome?.storage?.local;
 const tools: { id: Tool; label: string; key: string; icon: LucideIcon }[] = [
   { id: 'select', label: 'Select', key: 'V', icon: MousePointer2 },
   { id: 'text', label: 'Text', key: 'T', icon: Type },
@@ -56,6 +59,7 @@ export default function App() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftRef = useRef(draft); draftRef.current = draft;
   const [draftStatus, setDraftStatus] = useState('Local draft ready');
+  const [keepDrafts, setKeepDrafts] = useState<boolean | null>(hasExtensionStorage() ? null : true);
   const [typing, setTyping] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -71,13 +75,31 @@ export default function App() {
   const current = annotations.find(a => a.id === selected);
   const properties = current ?? defaults;
   const showFormatting = !!current || tool !== 'select';
-  const saveStatus = typing ? 'Saving draft…' : draftStatus;
+  const saveStatus = typing && keepDrafts !== false ? 'Saving draft…' : draftStatus;
   const isHighlight = current?.kind === 'highlight' || (!current && tool === 'highlight');
   const color = current?.color ?? (isHighlight ? highlightColor : defaults.color);
   const modifier = navigator.platform.toLowerCase().includes('mac') ? '⌘' : 'Ctrl';
 
   useEffect(() => { setPageInput(String(activePage + 1)); }, [activePage]);
-  useEffect(() => { get<Draft>(DRAFT_KEY).then(value => setDraft(value ?? null)).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!hasExtensionStorage()) return;
+    void chrome.storage.local.get({ keepDrafts: true }).then(value => setKeepDrafts(value.keepDrafts !== false)).catch(() => setKeepDrafts(true));
+    const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && changes.keepDrafts) setKeepDrafts(changes.keepDrafts.newValue !== false);
+      if (area === 'local' && changes.dataErasedAt) { setDraft(null); setDeletedDraft(null); }
+    };
+    chrome.storage.onChanged.addListener(changed);
+    return () => chrome.storage.onChanged.removeListener(changed);
+  }, []);
+  useEffect(() => {
+    if (keepDrafts === null) return;
+    if (!keepDrafts) { setDraft(null); setDeletedDraft(null); void del(DRAFT_KEY).catch(() => {}); return; }
+    get<Draft>(DRAFT_KEY).then(value => {
+      if (value && value.updated < Date.now() - DRAFT_LIFETIME) { void del(DRAFT_KEY); setDraft(null); }
+      else setDraft(value ?? null);
+    }).catch(() => {});
+  }, [keepDrafts]);
+  useEffect(() => { window.document.title = document ? `${document.name} · paperline` : 'paperline'; }, [document]);
   useEffect(() => { if (!toast) return; const timeout = setTimeout(() => setToast(null), 4000); return () => clearTimeout(timeout); }, [toast]);
   useEffect(() => {
     if (!shortcuts) return;
@@ -87,7 +109,8 @@ export default function App() {
   }, [shortcuts]);
   useEffect(() => { if (selected && !annotations.some(a => a.id === selected)) { setSelected(null); setEditing(null); } }, [annotations, selected]);
   useEffect(() => {
-    if (!document) return;
+    if (!document || keepDrafts === null) return;
+    if (!keepDrafts) { setDraftStatus('Recovery drafts are off'); return; }
     setDraftStatus('Saving draft…');
     const timeout = setTimeout(() => {
       set(DRAFT_KEY, { bytes: document.bytes, name: document.name, annotations, updated: Date.now() } satisfies Draft)
@@ -95,7 +118,7 @@ export default function App() {
         .catch(() => setDraftStatus('Draft unavailable — save your PDF'));
     }, 550);
     return () => clearTimeout(timeout);
-  }, [document, annotations]);
+  }, [document, annotations, keepDrafts]);
   useEffect(() => {
     if (!stage.current || !document || !fit) return;
     const update = () => setScale(clamp((stage.current!.clientWidth - (window.innerWidth <= 700 ? 24 : 80)) / Math.max(...document.pages.map(p => p.width)), 0.15, 1.6));
@@ -310,7 +333,7 @@ export default function App() {
     <input ref={fileInput} data-testid="file-input" type="file" accept="application/pdf,.pdf" hidden onChange={e => { openFile(e.target.files?.[0]); e.target.value = ''; }} />
     <header className="app-header" aria-label="PDF viewer toolbar">
       <div className="header-document">
-        {!document && <div className="brand"><img className="brand-mark" src="./icons/icon-48.png" alt="" />Paperline</div>}
+        {!document && <div className="brand"><img className="brand-mark" src="./icons/icon-48.png" alt="" />paperline</div>}
         {document && <><IconButton icon={LayoutPanelLeft} label="Toggle page navigator" aria-pressed={showPages} onClick={() => setShowPages(!showPages)} /><img className="brand-mark" src="./icons/icon-48.png" alt="" /><div className="document-name" title={document.name}>{document.name}</div></>}
       </div>
       {document && <div className="viewer-navigation">
@@ -323,7 +346,7 @@ export default function App() {
           <div className="tool-switcher control-group" role="toolbar" aria-label="Editing tools">{tools.map(t => <button key={t.id} className={`tool-button ${tool === t.id ? 'active' : ''}`} aria-label={`${t.label} tool`} aria-pressed={tool === t.id} title={`${t.label} (${t.key})`} onClick={() => chooseTool(t.id)}><t.icon size={17} strokeWidth={1.8} /></button>)}</div>
           <span className="toolbar-divider" />
           <div className="history-controls"><IconButton icon={Undo2} label={`Undo (${modifier} Z)`} disabled={!history.canUndo} onClick={history.undo} /><IconButton icon={Redo2} label={`Redo (${modifier} Shift Z)`} disabled={!history.canRedo} onClick={history.redo} /></div>
-          <div className={`draft-status ${saveStatus.startsWith('Draft unavailable') ? 'draft-error' : ''}`} role="status" aria-label={saveStatus} title={saveStatus}><CheckCheck size={15} /><span>{saveStatus.startsWith('Draft saved') ? 'Draft saved' : saveStatus.startsWith('Draft unavailable') ? 'Not saved' : 'Saving…'}</span></div>
+          <div className={`draft-status ${saveStatus.startsWith('Draft unavailable') ? 'draft-error' : saveStatus.startsWith('Recovery drafts are off') ? 'draft-off' : ''}`} role="status" aria-label={saveStatus} title={saveStatus}><CheckCheck size={15} /><span>{saveStatus.startsWith('Draft saved') ? 'Draft saved' : saveStatus.startsWith('Draft unavailable') ? 'Not saved' : saveStatus.startsWith('Recovery drafts are off') ? 'Drafts off' : 'Saving…'}</span></div>
         </>}
         <IconButton icon={FolderOpen} label="Open PDF" onClick={() => fileInput.current?.click()} disabled={!!busy} />
         <HeaderMenu onOpen={() => fileInput.current?.click()} onShortcuts={() => setShortcuts(true)} onSearch={document ? openSearch : undefined} onUndo={document ? history.undo : undefined} onRedo={history.redo} canUndo={history.canUndo} canRedo={history.canRedo} />
@@ -349,7 +372,7 @@ export default function App() {
         {draft && <div className="draft-card"><FileText size={19} /><div><small>Recovery draft</small><strong title={draft.name}>{draft.name}</strong><span className="draft-date">{new Date(draft.updated).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div><button className="button secondary" onClick={() => void openBytes(draft.bytes, draft.name, draft.annotations)}>Continue <ArrowRight size={13} /></button><IconButton icon={X} label="Delete local draft" onClick={() => void deleteDraft()} /></div>}
         {deletedDraft && !draft && <div className="draft-deleted" role="status">Local draft deleted.<button onClick={() => void undoDeleteDraft()}>Undo</button></div>}
         <button className="sample-link" onClick={() => void openDemo()} disabled={!!busy}>Try a sample PDF <ArrowRight size={13} /></button>
-        <p className="privacy-note"><LockKeyhole size={11} />Files stay on your device.</p>
+        <p className="privacy-note"><LockKeyhole size={11} />Files stay on your device. No account, no tracking.</p>
       </div>
     </main> : <main className={`workspace ${searchOpen ? 'searching' : ''}`}>
       {searchOpen && <SearchBar query={searchQuery} onQuery={value => { setSearchQuery(value); setMatchIndex(0); }} count={search.matches.length} active={matchIndex} pending={search.pending} error={search.error} onStep={stepMatch} onClose={closeSearch} />}

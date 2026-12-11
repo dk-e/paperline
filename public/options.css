@@ -81,3 +81,34 @@ footer { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margi
   h1 { font-size: 26px; }
   .file-access { align-items: flex-start; flex-direction: column; gap: 10px; }
 }
+
+/* First-run welcome */
+.welcome { position: relative; margin-bottom: 40px; padding: 30px 30px 24px; border-radius: 22px; text-align: center; }
+.welcome img { display: block; margin: 0 auto 14px; }
+.welcome h1 { font-size: 30px; }
+.welcome > p { max-width: 470px; margin: 10px auto 0; color: var(--secondary); font-size: 14px; line-height: 1.55; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; text-align: left; }
+.steps li { display: flex; gap: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 14px; background: var(--control); }
+.steps li > span { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-tint); color: var(--accent); font-size: 11px; font-weight: 700; }
+.steps strong { display: block; font-weight: 650; }
+.steps small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+a { color: var(--accent); }
+
+/* Privacy */
+button.danger { color: var(--critical); }
+button.danger.confirm { border-color: var(--critical); background: var(--critical); color: #fff; }
+button:disabled { opacity: .6; cursor: default; }
+.promise { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 11px 13px 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
+.promise li::before { content: '✓'; margin-right: 6px; color: var(--positive); font-weight: 700; }
+
+.about { display: flex; gap: 14px; margin-left: auto; color: var(--muted); font-size: 12px; }
+.about a { color: var(--muted); }
+.about a:hover { color: var(--accent); }
+
+@media (max-width: 560px) {
+  .welcome { padding: 24px 18px 18px; }
+  .steps { grid-template-columns: 1fr; }
+  .about { margin-left: 0; width: 100%; }
+}
+.steps small a { text-decoration: underline; text-underline-offset: 2px; }
+.welcoming .settings-header img { display: none; }
