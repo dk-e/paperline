@@ -265,7 +265,7 @@ test('recovers when declarative redirects are missing instead of staying in Chro
 
 test('shows the installed version and repairs automatic opening from settings', async () => {
   const page = await context.newPage(); await page.goto(editorUrl.replace('index.html', 'options.html'));
-  await expect(page.getByText('Paperline 1.4.0.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Paperline 1.5.0.', { exact: false })).toBeVisible();
   await page.getByRole('switch', { name: /^Open PDF links automatically/ }).uncheck();
   await expect(page.getByText('Automatic PDF links are off', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Enable & repair automatic opening', exact: true }).click();

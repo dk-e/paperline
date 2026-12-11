@@ -4,13 +4,13 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-test('the downloadable ZIP installs as paperline 1.4.0 and copies PDF text without a mode switch', async () => {
+test('the downloadable ZIP installs as paperline 1.5.0 and copies PDF text without a mode switch', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'paperline-release-'));
-  const archive = path.resolve('release/paperline-1.4.0.zip');
+  const archive = path.resolve('release/paperline-1.5.0.zip');
   execFileSync('python3', ['-m', 'zipfile', '-e', archive, directory]);
   const extension = path.join(directory, 'dist');
   const manifest = JSON.parse(await readFile(path.join(extension, 'manifest.json'), 'utf8'));
-  expect({ name: manifest.name, version: manifest.version }).toEqual({ name: 'paperline', version: '1.4.0' });
+  expect({ name: manifest.name, version: manifest.version }).toEqual({ name: 'paperline', version: '1.5.0' });
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium', headless: true, viewport: { width: 1280, height: 900 },
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
@@ -20,7 +20,7 @@ test('the downloadable ZIP installs as paperline 1.4.0 and copies PDF text witho
     const page = await context.newPage();
     const origin = `chrome-extension://${worker.url().split('/')[2]}`;
     await page.goto(origin + '/options.html');
-    await expect(page.getByText('Paperline 1.4.0.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Paperline 1.5.0.', { exact: false })).toBeVisible();
     await page.goto(origin + '/index.html');
     await expect(page).toHaveTitle('paperline');
     await page.getByRole('button', { name: /Try a sample PDF/ }).click();

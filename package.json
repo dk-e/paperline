@@ -1,6 +1,6 @@
 {
   "name": "paperline",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,8 @@
     "test": "playwright test",
     "typecheck": "tsc -b",
     "dev": "vite --host 127.0.0.1",
-    "assets": "node scripts/assets.mjs"
+    "assets": "node scripts/assets.mjs",
+    "store-assets": "node scripts/store-assets.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",

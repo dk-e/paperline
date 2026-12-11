@@ -47,6 +47,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type === 'paperline:sync-rules') operation = scheduleRuleUpdate().then(() => ({ ok: true }));
   else if (typeof message?.type === 'string' && message.type.startsWith('paperline:handoff-')) operation = handleHandoff(message, sender);
   else if (message?.type === 'paperline:pdf-document') operation = detectedPdf(message, sender);
+  else if (message?.type === 'paperline:browser-session') operation = browserSession().then(id => ({ ok: true, id }));
+  else if (message?.type === 'paperline:restored-tab') operation = closeRestoredTabs(sender.tab ? [sender.tab] : []).then(closed => ({ ok: true, closed: closed.includes(sender.tab?.id) }));
   else return;
   operation.then(reply, error => reply({ ok: false, error: error.message }));
   return true;
@@ -56,8 +58,13 @@ chrome.action.onClicked.addListener((tab) => {
   const source = tab.url && (/\.pdf(?:$|[?#])/i.test(tab.url) ? tab.url : null);
   chrome.tabs.create({ url: editorUrl(source) });
 });
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(({ reason }) => {
   void scheduleRuleUpdate().catch(reportSetupError);
+  if (reason === 'install') void chrome.storage.local.get('welcomed').then(({ welcomed }) => {
+    if (welcomed) return;
+    void chrome.storage.local.set({ welcomed: true });
+    return chrome.tabs.create({ url: chrome.runtime.getURL('options.html#welcome') });
+  }).catch(() => {});
   // Unpacked extension updates do not inject new content scripts into pages
   // that were already open (including an existing Moodle tab).
   void chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] }).then(tabs => Promise.allSettled(tabs.map(tab => chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['pdf-links.js'] })))).catch(() => {});
@@ -70,7 +77,15 @@ chrome.contextMenus.onClicked.addListener((info) => {
 });
 
 const openingDownloads = new Set();
+// Chrome can report downloads restored from its history (for example after a
+// restart or profile sync). Only a download that has just finished may open a tab.
+const FRESH_DOWNLOAD_MS = 2 * 60 * 1000;
+function isFreshDownload(item) {
+  const finished = Date.parse(item.endTime || item.startTime || '');
+  return Number.isFinite(finished) && Date.now() - finished < FRESH_DOWNLOAD_MS;
+}
 async function openDownloadedPdf(item) {
+  if (!isFreshDownload(item)) return;
   if (item.state !== 'complete' || item.exists === false || !['safe', 'accepted', 'deepScannedSafe', 'allowlistedByPolicy'].includes(item.danger)) return;
   if (!item.filename || !(item.mime?.split(';')[0].trim().toLowerCase() === 'application/pdf' || /\.pdf$/i.test(item.filename))) return;
   const ownOrigin = chrome.runtime.getURL('');
@@ -103,9 +118,13 @@ chrome.downloads.onChanged.addListener(delta => {
 });
 
 
+// Only form submissions (non-GET navigations) are remembered, so a PDF returned
+// by a POST is never replayed as a GET. Ordinary page visits are not recorded.
 const requestMethods = new Map();
 chrome.webRequest.onBeforeRequest.addListener(details => {
-  requestMethods.set(`${details.tabId}:${details.frameId}`, { url: details.url, method: details.method });
+  const key = `${details.tabId}:${details.frameId}`;
+  if (details.method === 'GET') requestMethods.delete(key);
+  else requestMethods.set(key, { url: details.url, method: details.method });
 }, { urls: ['http://*/*', 'https://*/*'], types: ['main_frame', 'sub_frame'] });
 chrome.tabs.onRemoved.addListener(tabId => {
   for (const key of requestMethods.keys()) if (key.startsWith(`${tabId}:`)) requestMethods.delete(key);
@@ -169,4 +188,54 @@ async function handleHandoff(message, sender) {
   const url = editorUrl(transfer.source, { import: message.id });
   if (transfer.newTab) await chrome.tabs.create({ url, windowId: transfer.windowId, openerTabId: sender.tab.id });
   return { ok: true, url };
+}
+
+// --- Browser restarts -------------------------------------------------------
+// Editor tabs never keep their document in the address bar, so tabs restored by
+// "Continue where you left off" would all reopen as empty start screens. They
+// are closed at startup; one is kept if a window would otherwise be left empty,
+// so the recovery draft is still one click away.
+let sessionId;
+async function browserSession() {
+  sessionId ??= chrome.storage.session.get('browserSession').then(async ({ browserSession }) => {
+    if (browserSession) return browserSession;
+    const id = crypto.randomUUID();
+    await chrome.storage.session.set({ browserSession: id });
+    return id;
+  });
+  return sessionId;
+}
+const editorPrefix = chrome.runtime.getURL('index.html');
+const isEditorTab = tab => (tab.url || tab.pendingUrl || '').startsWith(editorPrefix);
+let closing = Promise.resolve([]);
+function closeRestoredTabs(candidates) {
+  closing = closing.catch(() => []).then(async () => {
+    const closed = [];
+    for (const tab of candidates) {
+      try {
+        const siblings = await chrome.tabs.query({ windowId: tab.windowId });
+        const remaining = siblings.filter(other => other.id !== tab.id && !closed.includes(other.id));
+        if (!remaining.length) continue;
+        await chrome.tabs.remove(tab.id);
+        closed.push(tab.id);
+      } catch { /* The tab or window has already gone. */ }
+    }
+    return closed;
+  });
+  return closing;
+}
+async function sweepRestoredTabs() {
+  // Restored background tabs stay unloaded until clicked, so their page never
+  // runs. Loaded tabs report themselves through 'paperline:restored-tab'.
+  const tabs = await chrome.tabs.query({});
+  await closeRestoredTabs(tabs.filter(tab => isEditorTab(tab) && (tab.status === 'unloaded' || tab.discarded)));
+}
+chrome.runtime.onStartup.addListener(() => {
+  void browserSession();
+  void clearStaleHandoffs();
+  // Session restore can finish shortly after the startup event.
+  for (const delay of [0, 2000, 6000]) setTimeout(() => { void sweepRestoredTabs().catch(() => {}); }, delay);
+});
+async function clearStaleHandoffs() {
+  try { await paperlineStore.clearExpired(); } catch (error) { console.warn('Handoff cleanup failed:', error.message); }
 }

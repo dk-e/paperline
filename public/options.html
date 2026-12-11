@@ -3,18 +3,29 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Paperline Settings</title>
+  <title>Settings · paperline</title>
   <link rel="icon" href="icons/icon-32.png">
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
   <main>
+    <section class="welcome glass" id="welcome" aria-labelledby="welcome-title" hidden>
+      <img src="icons/icon-128.png" width="64" height="64" alt="">
+      <h1 id="welcome-title">paperline is ready.</h1>
+      <p>PDFs you open in Chrome now land here: read, search, highlight, add text, and save a copy. Everything happens on this device.</p>
+      <ol class="steps">
+        <li><span>1</span><div><strong>Pin paperline</strong><small>Click the puzzle piece in Chrome’s toolbar, then the pin beside paperline.</small></div></li>
+        <li><span>2</span><div><strong>Allow local files (optional)</strong><small>Lets downloaded PDFs open straight away. See <a href="#permissions">Permissions</a> below.</small></div></li>
+        <li><span>3</span><div><strong>Open a PDF</strong><small>Click any PDF link, or <a href="index.html">open one yourself</a>.</small></div></li>
+      </ol>
+    </section>
+
     <header class="settings-header">
       <img src="icons/icon-128.png" width="56" height="56" alt="">
       <div>
-        <h1>Paperline Settings</h1>
-        <p class="intro">Choose how PDFs open in Paperline.</p>
+        <h1>Settings</h1>
+        <p class="intro">Choose how PDFs open and what paperline keeps on this device.</p>
       </div>
     </header>
 
@@ -30,11 +41,33 @@
           <input id="autoOpenDownloads" type="checkbox" role="switch">
         </label>
       </div>
-      <p class="note">PDFs you save from Paperline stay in your downloads without opening another tab.</p>
+      <p class="note">PDFs you save from paperline stay in your downloads without opening another tab. paperline tabs close themselves when Chrome restarts, so they never pile up.</p>
     </section>
 
-    <section aria-labelledby="permissions">
-      <h2 id="permissions">Permissions and setup</h2>
+    <section aria-labelledby="privacy">
+      <h2 id="privacy">Privacy</h2>
+      <div class="settings-group glass">
+        <label class="setting">
+          <span><strong>Keep a recovery draft</strong><small>Your latest PDF and edits are saved on this device so you can pick up where you left off. Drafts are deleted after 7 days.</small></span>
+          <input id="keepDrafts" type="checkbox" role="switch">
+        </label>
+        <div class="setting">
+          <div>
+            <strong>Erase paperline data</strong>
+            <small id="erase-detail">Deletes the recovery draft and any PDFs waiting to open. Your settings and saved PDFs are kept.</small>
+          </div>
+          <button id="erase-data" class="danger">Erase now</button>
+        </div>
+      </div>
+      <ul class="promise" aria-label="Privacy commitments">
+        <li>No account</li>
+        <li>No analytics or tracking</li>
+        <li>No servers: documents never leave your device</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="permissions-title" id="permissions">
+      <h2 id="permissions-title">Permissions and setup</h2>
       <div class="settings-group glass">
         <div class="setting file-access">
           <div>
@@ -56,6 +89,11 @@
     <footer>
       <a class="back-link" href="index.html"><span aria-hidden="true">←</span> Back to the editor</a>
       <p id="save-status" role="status" aria-live="polite"></p>
+      <nav class="about" aria-label="About paperline">
+        <span id="version"></span>
+        <a href="https://github.com/dk-e/paperline/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy policy</a>
+        <a href="https://github.com/dk-e/paperline" target="_blank" rel="noopener">Source code</a>
+      </nav>
     </footer>
   </main>
   <script src="options.js"></script>
