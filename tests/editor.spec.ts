@@ -36,7 +36,7 @@ async function addText(text: string, x = 85, y = 250, pageIndex = 0) {
 }
 async function savePdf(name: string) {
   const event = page.waitForEvent('download');
-  await page.getByRole('button', { name: /^Save PDF/ }).click();
+  await page.getByRole('button', { name: /^Save a copy/ }).click();
   const download = await event;
   const filePath = path.resolve(`test-results/artifacts/${name}.pdf`);
   await download.saveAs(filePath);
@@ -56,7 +56,7 @@ async function render(bytes: Uint8Array, index: number, name: string) {
 
 test('loads as a real Chrome extension, opens a PDF, edits, formats, and saves editable text', async () => {
   await page.goto(url);
-  await expect(page.getByRole('heading', { name: 'Open a PDF.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Read and mark up PDFs' })).toBeVisible();
   await page.screenshot({ path: 'test-results/artifacts/welcome.png' });
   await page.getByRole('button', { name: /Try a sample PDF/ }).click();
   await expect(page.locator('.pdf-page')).toHaveCount(2);
@@ -202,7 +202,7 @@ test('rejects invalid files and reports unsupported glyphs without losing work',
   await expect(page.locator('.pdf-page')).toHaveCount(4);
   await page.getByRole('button', { name: 'Dismiss error' }).click();
   await addText('Emoji 😀');
-  await page.getByRole('button', { name: /^Save PDF/ }).click();
+  await page.getByRole('button', { name: /^Save a copy/ }).click();
   await expect(page.getByRole('alert')).toContainText('cannot export');
   await expect(page.locator('.annotation-text')).toHaveCount(5);
   expect(errors).toEqual([]);
@@ -240,7 +240,7 @@ test('fits the viewer and contextual controls into a narrow window', async () =>
   await page.getByRole('button', { name: 'Text tool', exact: true }).click();
   const header = (await page.locator('.app-header').boundingBox())!;
   const palette = (await page.getByRole('toolbar', { name: 'Text formatting' }).boundingBox())!;
-  const save = (await page.getByRole('button', { name: 'Save PDF', exact: true }).boundingBox())!;
+  const save = (await page.getByRole('button', { name: 'Save a copy', exact: true }).boundingBox())!;
   expect(header.width).toBe(390);
   expect(palette.x).toBeGreaterThanOrEqual(0);
   expect(palette.x + palette.width).toBeLessThanOrEqual(390);

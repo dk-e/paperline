@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, set, del } from 'idb-keyval';
 import {
-  ArrowDownToLine, ArrowLeft, ArrowRight, Check, CheckCheck, FileText, FolderOpen,
+  AlertCircle, ArrowDownToLine, ArrowLeft, ArrowRight, Check, CheckCheck, Clock, FileText, FolderOpen,
   Highlighter, Keyboard, LayoutPanelLeft, LockKeyhole, Minus, MoreHorizontal,
-  MousePointer2, PenLine, Plus, Search, Redo2, Settings2, Type, Undo2, Upload, X,
+  MousePointer2, PenLine, Plus, Search, Redo2, SaveOff, Settings2, Type, Undo2, Upload, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Page, Thumbnail } from './Page';
@@ -15,7 +15,15 @@ import { FormattingBar } from './FormattingBar';
 import { ReplaceDocumentDialog } from './ReplaceDocumentDialog';
 import { SearchBar } from './SearchBar';
 import { useDocumentSearch } from './search';
+import { selectedTextRange, textHighlights } from './selection';
 import { readHandoff } from './handoff';
+
+const draftIndicators = {
+  saved: { icon: CheckCheck, label: 'Draft saved', title: 'Draft saved on this device' },
+  error: { icon: AlertCircle, label: 'Not saved', title: 'Draft unavailable — save your PDF' },
+  off: { icon: SaveOff, label: 'Drafts off', title: 'Recovery drafts are off' },
+  pending: { icon: Clock, label: 'Saving…', title: 'Saving draft…' },
+};
 
 const DRAFT_KEY = 'paperline:last-draft:v1';
 // Recovery drafts hold a full copy of the PDF, so they are not kept forever.
@@ -45,6 +53,7 @@ export default function App() {
   const search = useDocumentSearch(document?.pdf, searchQuery);
   const activeMatch = search.matches[matchIndex];
   const [deletedDraft, setDeletedDraft] = useState<Draft | null>(null);
+  const [textSelected, setTextSelected] = useState(false);
   const [tool, setTool] = useState<Tool>('select');
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -58,7 +67,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftRef = useRef(draft); draftRef.current = draft;
-  const [draftStatus, setDraftStatus] = useState('Local draft ready');
+  const [draftStatus, setDraftStatus] = useState<keyof typeof draftIndicators>('pending');
   const [keepDrafts, setKeepDrafts] = useState<boolean | null>(hasExtensionStorage() ? null : true);
   const [typing, setTyping] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
@@ -75,7 +84,8 @@ export default function App() {
   const current = annotations.find(a => a.id === selected);
   const properties = current ?? defaults;
   const showFormatting = !!current || tool !== 'select';
-  const saveStatus = typing && keepDrafts !== false ? 'Saving draft…' : draftStatus;
+  const saveStatus = typing && keepDrafts !== false ? 'pending' : draftStatus;
+  const draftIndicator = draftIndicators[saveStatus];
   const isHighlight = current?.kind === 'highlight' || (!current && tool === 'highlight');
   const color = current?.color ?? (isHighlight ? highlightColor : defaults.color);
   const modifier = navigator.platform.toLowerCase().includes('mac') ? '⌘' : 'Ctrl';
@@ -110,12 +120,12 @@ export default function App() {
   useEffect(() => { if (selected && !annotations.some(a => a.id === selected)) { setSelected(null); setEditing(null); } }, [annotations, selected]);
   useEffect(() => {
     if (!document || keepDrafts === null) return;
-    if (!keepDrafts) { setDraftStatus('Recovery drafts are off'); return; }
-    setDraftStatus('Saving draft…');
+    if (!keepDrafts) { setDraftStatus('off'); return; }
+    setDraftStatus('pending');
     const timeout = setTimeout(() => {
       set(DRAFT_KEY, { bytes: document.bytes, name: document.name, annotations, updated: Date.now() } satisfies Draft)
-        .then(() => setDraftStatus('Draft saved on this device'))
-        .catch(() => setDraftStatus('Draft unavailable — save your PDF'));
+        .then(() => setDraftStatus('saved'))
+        .catch(() => setDraftStatus('error'));
     }, 550);
     return () => clearTimeout(timeout);
   }, [document, annotations, keepDrafts]);
@@ -228,7 +238,26 @@ export default function App() {
     } else if (isHighlight && patch.color) setHighlightColor(patch.color);
     else setDefaults(prev => ({ ...prev, ...patch }));
   }
+  useEffect(() => {
+    function selectionChanged() {
+      setTextSelected(!!stage.current && !!selectedTextRange(stage.current));
+    }
+    window.document.addEventListener('selectionchange', selectionChanged);
+    return () => window.document.removeEventListener('selectionchange', selectionChanged);
+  }, []);
+
   function chooseTool(value: Tool) {
+    if (value === 'highlight' && stage.current) {
+      const range = selectedTextRange(stage.current);
+      if (range) {
+        const marks = textHighlights(stage.current, range, scale, highlightColor);
+        if (marks.length) {
+          commit(prev => [...prev, ...marks]);
+          window.getSelection()?.removeAllRanges();
+          return;
+        }
+      }
+    }
     (window.document.activeElement as HTMLElement)?.blur();
     setTool(value); setSelected(null); setEditing(null);
   }
@@ -319,7 +348,7 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); actions.duplicate(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); actions.remove(); }
       if (actions.selected && e.key.startsWith('Arrow')) { e.preventDefault(); actions.nudge(e.key, e.shiftKey ? 10 : 1); }
-      if (e.key === 'Escape') { setSelected(null); setEditing(null); setShortcuts(false); setTool('select'); }
+      if (e.key === 'Escape') { window.getSelection()?.removeAllRanges(); setSelected(null); setEditing(null); setShortcuts(false); setTool('select'); }
       if (!mod && !e.altKey) {
         const tool = tools.find(t => t.key.toLowerCase() === e.key.toLowerCase());
         if (tool) actions.chooseTool(tool.id);
@@ -334,7 +363,14 @@ export default function App() {
     <header className="app-header" aria-label="PDF viewer toolbar">
       <div className="header-document">
         {!document && <div className="brand"><img className="brand-mark" src="./icons/icon-48.png" alt="" />paperline</div>}
-        {document && <><IconButton icon={LayoutPanelLeft} label="Toggle page navigator" aria-pressed={showPages} onClick={() => setShowPages(!showPages)} /><img className="brand-mark" src="./icons/icon-48.png" alt="" /><div className="document-name" title={document.name}>{document.name}</div></>}
+        {document && <>
+          <IconButton icon={LayoutPanelLeft} label="Toggle page navigator" aria-pressed={showPages} onClick={() => setShowPages(!showPages)} />
+          <div className="document-name" title={document.name}>{document.name}</div>
+          <div className={`draft-status draft-${saveStatus}`} role="status" aria-label={draftIndicator.title} title={draftIndicator.title}>
+            <draftIndicator.icon size={15} /><span>{draftIndicator.label}</span>
+          </div>
+          {(history.canUndo || history.canRedo) && <div className="history-controls"><IconButton icon={Undo2} label={`Undo (${modifier} Z)`} disabled={!history.canUndo} onClick={history.undo} /><IconButton icon={Redo2} label={`Redo (${modifier} Shift Z)`} disabled={!history.canRedo} onClick={history.redo} /></div>}
+        </>}
       </div>
       {document && <div className="viewer-navigation">
         <div className="page-navigation control-group"><IconButton icon={ArrowLeft} label="Previous page" disabled={activePage === 0} onClick={() => goToPage(activePage - 1)} /><input aria-label="Page number" inputMode="numeric" value={pageInput} onChange={e => setPageInput(e.target.value)} onBlur={commitPageInput} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitPageInput(); e.currentTarget.blur(); } }} /><span className="page-total">/ {document.pages.length}</span><IconButton icon={ArrowRight} label="Next page" disabled={activePage === document.pages.length - 1} onClick={() => goToPage(activePage + 1)} /></div>
@@ -343,14 +379,10 @@ export default function App() {
       <div className="header-actions">
         {document && <>
           <IconButton icon={Search} label="Find in PDF" title={`Find in PDF (${modifier} F)`} onClick={openSearch} />
-          <div className="tool-switcher control-group" role="toolbar" aria-label="Editing tools">{tools.map(t => <button key={t.id} className={`tool-button ${tool === t.id ? 'active' : ''}`} aria-label={`${t.label} tool`} aria-pressed={tool === t.id} title={`${t.label} (${t.key})`} onClick={() => chooseTool(t.id)}><t.icon size={17} strokeWidth={1.8} /></button>)}</div>
-          <span className="toolbar-divider" />
-          <div className="history-controls"><IconButton icon={Undo2} label={`Undo (${modifier} Z)`} disabled={!history.canUndo} onClick={history.undo} /><IconButton icon={Redo2} label={`Redo (${modifier} Shift Z)`} disabled={!history.canRedo} onClick={history.redo} /></div>
-          <div className={`draft-status ${saveStatus.startsWith('Draft unavailable') ? 'draft-error' : saveStatus.startsWith('Recovery drafts are off') ? 'draft-off' : ''}`} role="status" aria-label={saveStatus} title={saveStatus}><CheckCheck size={15} /><span>{saveStatus.startsWith('Draft saved') ? 'Draft saved' : saveStatus.startsWith('Draft unavailable') ? 'Not saved' : saveStatus.startsWith('Recovery drafts are off') ? 'Drafts off' : 'Saving…'}</span></div>
+          <div className="tool-switcher control-group" role="toolbar" aria-label="Editing tools">{tools.map(t => <button key={t.id} className={`tool-button ${tool === t.id ? 'active' : ''}`} aria-label={`${t.label} tool`} aria-pressed={tool === t.id} title={`${t.label} (${t.key})`} onMouseDown={e => { if (textSelected && t.id === 'highlight') e.preventDefault(); }} onClick={() => chooseTool(t.id)}><t.icon size={17} strokeWidth={1.8} /><span>{t.label}</span></button>)}</div>
         </>}
-        <IconButton icon={FolderOpen} label="Open PDF" onClick={() => fileInput.current?.click()} disabled={!!busy} />
-        <HeaderMenu onOpen={() => fileInput.current?.click()} onShortcuts={() => setShortcuts(true)} onSearch={document ? openSearch : undefined} onUndo={document ? history.undo : undefined} onRedo={history.redo} canUndo={history.canUndo} canRedo={history.canRedo} />
-        {document && <button className="button primary save-button" aria-label="Save PDF" title={`Save PDF (${modifier} S)`} onClick={() => void save()} disabled={!!busy}><ArrowDownToLine size={16} /><span>Save</span></button>}
+        <HeaderMenu onOpen={document ? () => fileInput.current?.click() : undefined} onShortcuts={() => setShortcuts(true)} onSearch={document ? openSearch : undefined} onUndo={document ? history.undo : undefined} onRedo={history.redo} canUndo={history.canUndo} canRedo={history.canRedo} />
+        {document && <button className="button primary save-button" aria-label="Save a copy" title={`Save a copy (${modifier} S)`} onClick={() => void save()} disabled={!!busy}><ArrowDownToLine size={16} /><span>Save a copy</span></button>}
       </div>
     </header>
 
@@ -362,11 +394,10 @@ export default function App() {
           <div className="file-sheet back" />
           <div className="file-sheet front"><FileText size={32} strokeWidth={1.4} /><span>PDF</span></div>
         </div>
-        <h1>Open a PDF.</h1>
-        <p className="welcome-description">Add text, highlight, and draw on your PDFs.</p>
-        <button className="dropzone glass" onClick={() => fileInput.current?.click()} disabled={!!busy}>
-          <span className="button primary"><FolderOpen size={16} aria-hidden="true" />Choose a PDF</span>
-          <span>or drop a PDF anywhere in this window</span>
+        <h1>Read and mark up PDFs</h1>
+        <p className="welcome-description">Drop a PDF anywhere or open one from your device.</p>
+        <button className="button primary open-pdf" onClick={() => fileInput.current?.click()} disabled={!!busy}>
+          <FolderOpen size={17} />Open PDF
         </button>
         {remoteSource && (needsSiteAccess ? <div className="remote-card"><div><strong>Allow Paperline on this site</strong><p>Chrome has not granted access to {new URL(remoteSource).hostname}. Enable it to open this PDF automatically.</p></div><button className="button primary" onClick={() => void allowSite()}>Allow site & open</button></div> : needsFileAccess ? <div className="remote-card file-access-card"><div><strong>One Chrome setting to open this PDF</strong><p>Enable <b>Allow access to file URLs</b> in Paperline’s extension details, then return here. Or use Open PDF to choose the file.</p><div className="file-access-actions"><button className="button primary" onClick={() => void chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` })}>Open extension details</button><button className="button secondary" onClick={() => void openRemote()}>Try again</button></div></div></div> : <div className="remote-card"><div><strong>Open the PDF from your browser</strong><p>Retry the source, or choose a downloaded copy.</p></div><button className="button secondary" onClick={() => void openRemote()}>Try again</button></div>)}
         {draft && <div className="draft-card"><FileText size={19} /><div><small>Recovery draft</small><strong title={draft.name}>{draft.name}</strong><span className="draft-date">{new Date(draft.updated).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div><button className="button secondary" onClick={() => void openBytes(draft.bytes, draft.name, draft.annotations)}>Continue <ArrowRight size={13} /></button><IconButton icon={X} label="Delete local draft" onClick={() => void deleteDraft()} /></div>}
@@ -381,18 +412,21 @@ export default function App() {
         <div className="pages-stack">{document.pages.map((info, i) => <Page key={`${document.pdf.fingerprints[0]}-${i}`} info={info} index={i} scale={scale} tool={tool} annotations={annotations.filter(a => a.page === i)} selected={selected} editing={editing} defaults={tool === 'highlight' ? { ...defaults, color: highlightColor } : defaults} select={setSelected} edit={setEditing} commit={commit} onActive={setActivePage} onTyping={setTyping} searchQuery={searchOpen ? searchQuery : ''} activeMatch={activeMatch?.page === i ? activeMatch : undefined} />)}</div>
       </div>
       {showFormatting && <FormattingBar kind={current?.kind ?? (tool === 'highlight' ? 'highlight' : tool === 'draw' ? 'draw' : 'text')} properties={properties} color={color ?? COLORS[0]} selected={!!current} update={updateProperties} duplicate={duplicate} remove={remove} edit={current?.kind === 'text' ? () => setEditing(current.id) : undefined} close={() => { setSelected(null); setEditing(null); setTool('select'); }} />}
-      {tool !== 'select' && !selected && <div className="tool-hint glass">{tool === 'text' ? 'Click on the page to add text' : tool === 'highlight' ? 'Drag to highlight an area' : 'Draw anywhere on the page'}<kbd>Esc</kbd></div>}
+      {textSelected && <button className="selection-action glass" onMouseDown={e => e.preventDefault()} onClick={() => chooseTool('highlight')}>
+        <Highlighter size={16} />Highlight selection <kbd>H</kbd>
+      </button>}
+      {!textSelected && tool !== 'select' && !selected && <div className="tool-hint glass">{tool === 'text' ? 'Click a blank space to type' : tool === 'highlight' ? 'Select text or drag from a blank space' : 'Start drawing in a blank space'}<kbd>Esc</kbd></div>}
     </main>}
 
     {replacement && <ReplaceDocumentDialog name={replacement.name} save={save} resolve={replacement.resolve} />}
     {busy && <div className="busy-overlay" role="status"><div className="busy-card glass"><span className="spinner" /><strong>{busy}</strong></div></div>}
     {dragging && <div className="drop-overlay glass"><Upload size={42} /><h2>Drop to open</h2></div>}
     {toast && <div className="toast glass" role="status"><span><Check size={16} /></span>{toast}</div>}
-    {shortcuts && <div className="modal-overlay" onClick={() => setShortcuts(false)}><section ref={modal} className="shortcuts-modal glass" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={e => e.stopPropagation()}><div className="modal-heading"><span><Keyboard size={20} />Keyboard shortcuts</span><IconButton icon={X} label="Close shortcuts" onClick={() => setShortcuts(false)} /></div>{[['Select', 'V'], ['Add text', 'T'], ['Highlight', 'H'], ['Draw', 'D'], ['Find in PDF', `${modifier} F`], ['Save PDF', `${modifier} S`], ['Undo', `${modifier} Z`], ['Redo', `${modifier} Shift Z`], ['Duplicate selected edit', `${modifier} D`], ['Move selected edit 1 pt', 'Arrow keys'], ['Move selected edit 10 pt', 'Shift + arrows'], ['Delete selected edit', '⌫ / Delete'], ['Finish editing text', 'Esc']].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}<p>Double-click a text box to edit it. Use arrow keys in text as usual.</p></section></div>}
+    {shortcuts && <div className="modal-overlay" onClick={() => setShortcuts(false)}><section ref={modal} className="shortcuts-modal glass" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={e => e.stopPropagation()}><div className="modal-heading"><span><Keyboard size={20} />Keyboard shortcuts</span><IconButton icon={X} label="Close shortcuts" onClick={() => setShortcuts(false)} /></div>{[['Select', 'V'], ['Add text', 'T'], ['Highlight', 'H'], ['Draw', 'D'], ['Find in PDF', `${modifier} F`], ['Save a copy', `${modifier} S`], ['Undo', `${modifier} Z`], ['Redo', `${modifier} Shift Z`], ['Duplicate selected edit', `${modifier} D`], ['Move selected edit 1 pt', 'Arrow keys'], ['Move selected edit 10 pt', 'Shift + arrows'], ['Delete selected edit', '⌫ / Delete'], ['Finish editing text', 'Esc']].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}<p>Double-click a text box to edit it. Use arrow keys in text as usual.</p></section></div>}
   </div>;
 }
 
-function HeaderMenu({ onOpen, onShortcuts, onSearch, onUndo, onRedo, canUndo, canRedo }: { onOpen: () => void; onShortcuts: () => void; onSearch?: () => void; onUndo?: () => void; onRedo: () => void; canUndo: boolean; canRedo: boolean }) {
+function HeaderMenu({ onOpen, onShortcuts, onSearch, onUndo, onRedo, canUndo, canRedo }: { onOpen?: () => void; onShortcuts: () => void; onSearch?: () => void; onUndo?: () => void; onRedo: () => void; canUndo: boolean; canRedo: boolean }) {
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     function close(e: PointerEvent) { if (!menu.current?.contains(e.target as Node)) menu.current?.removeAttribute('open'); }
@@ -401,5 +435,5 @@ function HeaderMenu({ onOpen, onShortcuts, onSearch, onUndo, onRedo, canUndo, ca
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', escape); };
   }, []);
   function run(action: () => void) { if (menu.current) { menu.current.open = false; menu.current.querySelector('summary')?.focus(); } action(); }
-  return <details className="more-menu" ref={menu}><summary aria-label="More options" title="More options"><MoreHorizontal size={19} /></summary><div className="menu-content"><button onClick={() => run(onOpen)}><FolderOpen size={16} />Open PDF</button>{onSearch && <button onClick={() => run(onSearch)}><Search size={16} />Find in PDF</button>}{onUndo && <div className="menu-history"><button disabled={!canUndo} onClick={() => run(onUndo)}><Undo2 size={16} />Undo</button><button disabled={!canRedo} onClick={() => run(onRedo)}><Redo2 size={16} />Redo</button></div>}<button onClick={() => run(onShortcuts)}><Keyboard size={16} />Keyboard shortcuts<span>?</span></button>{globalThis.chrome?.runtime?.id && <button onClick={() => run(() => { void chrome.runtime.openOptionsPage(); })}><Settings2 size={16} />Paperline settings</button>}</div></details>;
+  return <details className="more-menu" ref={menu}><summary aria-label="More options" title="More options"><MoreHorizontal size={19} /></summary><div className="menu-content">{onOpen && <button onClick={() => run(onOpen)}><FolderOpen size={16} />Open PDF</button>}{onSearch && <button className="menu-search" onClick={() => run(onSearch)}><Search size={16} />Find in PDF</button>}{onUndo && (canUndo || canRedo) && <div className="menu-history"><button disabled={!canUndo} onClick={() => run(onUndo)}><Undo2 size={16} />Undo</button><button disabled={!canRedo} onClick={() => run(onRedo)}><Redo2 size={16} />Redo</button></div>}<button onClick={() => run(onShortcuts)}><Keyboard size={16} />Keyboard shortcuts<span>?</span></button>{globalThis.chrome?.runtime?.id && <button onClick={() => run(() => { void chrome.runtime.openOptionsPage(); })}><Settings2 size={16} />Paperline settings</button>}</div></details>;
 }

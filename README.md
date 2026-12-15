@@ -63,12 +63,12 @@ Drag across document text to select and copy it. Editing tools still allow text 
 | Add text | Press **T**, click a blank area, and type. Double-click a text box to edit it again. |
 | Move or resize | Drag an annotation or its handle; use the lower-right corner to resize. |
 | Format | Select a text box to change size, bold, italic, alignment, or colour. |
-| Highlight | Press **H**, then drag a rectangle over the area you want to mark. |
+| Highlight | Select words and press **H** or click **Highlight selection**. For an area, press **H** with nothing selected and drag from a blank spot. |
 | Draw | Press **D** and start drawing in a blank area. |
 | Select annotations | Press **V**. Arrow keys nudge a selected mark; Shift + arrows move it further. |
 | Undo / redo | **⌘/Ctrl + Z** / **⌘/Ctrl + Shift + Z** |
 | Find in PDF | **⌘/Ctrl + F**, then **Enter** / **Shift + Enter** for next / previous match. |
-| Save PDF | **⌘/Ctrl + S** downloads a separate `-edited.pdf`. |
+| Save a copy | **⌘/Ctrl + S** downloads a separate `-edited.pdf`. |
 | Finish editing | Press **Esc**. |
 
 Toggle page thumbnails beside the filename. Use the top bar to jump to a page or change zoom. The **…** menu contains keyboard shortcuts and settings.

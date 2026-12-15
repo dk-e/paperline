@@ -123,3 +123,23 @@ test('selects visible sample text using page coordinates, including on a high-DP
     await expect(tab.locator('#paste')).toHaveValue('Good things start');
   } finally { await display.close(); }
 });
+
+test('highlights selected text in place and undoes it on cropped and rotated pages', async () => {
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox', { name: 'Zoom', exact: true }).selectOption('150');
+  for (const index of [0, 1]) {
+    await selectText(index);
+    const bounds = await page.evaluate(() => window.getSelection()!.getRangeAt(0).getBoundingClientRect().toJSON());
+    if (index === 0) await page.getByRole('button', { name: /Highlight selection/ }).click();
+    else await page.keyboard.press('h');
+    const mark = page.locator('.pdf-page').nth(index).locator('.highlight-shape');
+    await expect(mark).toBeVisible();
+    const box = (await mark.boundingBox())!;
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(box[key] - bounds[key])).toBeLessThan(1);
+    }
+    await expect(page.getByRole('button', { name: 'Select tool' })).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(mark).toHaveCount(0);
+  }
+});

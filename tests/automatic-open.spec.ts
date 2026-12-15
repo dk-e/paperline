@@ -173,7 +173,7 @@ test('respects both opt-outs, leaves non-PDF downloads alone, and does not reope
   await page.goto(base + '/report.pdf'); await assertLoaded(page);
   const count = context.pages().length;
   const exported = page.waitForEvent('download');
-  await page.getByRole('button', { name: /^Save PDF/ }).click();
+  await page.getByRole('button', { name: /^Save a copy/ }).click();
   expect(await (await exported).failure()).toBeNull();
   const ownDownloads = await worker.evaluate(() => chrome.downloads.search({}));
   expect(ownDownloads.some(item => item.url.startsWith('blob:' + editorUrl.replace('index.html', '')))).toBe(true);
