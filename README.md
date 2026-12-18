@@ -106,13 +106,13 @@ Saved annotations contain appearance streams and embedded fonts so other PDF rea
 
 ## Development
 
-Requires **Node.js 22+**, npm, and Python 3.
+Requires **Bun**, **Node.js 22+**, and Python 3.
 
 ```sh
 git clone https://github.com/dk-e/paperline.git
 cd paperline
-npm ci
-npm run build
+bun install
+bun run build
 ```
 
 Load `dist/` as an unpacked extension. The build also creates:
@@ -120,16 +120,16 @@ Load `dist/` as an unpacked extension. The build also creates:
 - `release/paperline-1.5.0.zip` — manual installation, with a `dist/` folder.
 - `release/paperline-1.5.0-chrome-web-store.zip` — store package, with the manifest at the ZIP root.
 
-`npm run store-assets` (after a build) regenerates the Chrome Web Store screenshots and promo tiles in `store/assets/`.
+`bun run store-assets` (after a build) regenerates the Chrome Web Store screenshots and promo tiles in `store/assets/`.
 
-`npm run dev` runs the editor UI locally. Chrome permissions and automatic PDF handling require the actual extension build. `npm run assets` regenerates the sample PDF, icons, and rotation fixture.
+`bun run dev` runs the editor UI locally. Chrome permissions and automatic PDF handling require the actual extension build. `bun run assets` regenerates the sample PDF, icons, and rotation fixture.
 
 ### Tests
 
 ```sh
-npx playwright install chromium
-npm run build
-npm test
+bunx playwright install chromium
+bun run build
+bun run test
 ```
 
 The suite loads the extension in real Chromium and checks native text selection and clipboard paste, zoom and high-DPI alignment, cropped and rotated pages, editing and export, draft recovery, settings, and automatic PDF handling. Moodle fixtures exercise signed-in cookies, referrers, redirects, embeds, and multi-chunk transfer without accessing a real university account. A release test extracts the downloadable ZIP and checks installation and copying from that package.
